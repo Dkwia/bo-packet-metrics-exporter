@@ -1,0 +1,8 @@
+services:
+  sniffer:
+    build: .
+    user: 0:0
+    network_mode: host
+    cap_add:
+      - NET_RAW
+      - NET_ADMIN
