@@ -1,0 +1,27 @@
+server:
+  http_listen_port: 9080
+  grpc_listen_port: 0
+
+positions:
+  filename: /tmp/positions.yaml
+
+clients:
+  - url: http://loki:3100/loki/api/v1/push
+
+limits_config:
+  readline_rate: 1000
+  readline_burst: 2000
+
+scrape_configs:
+  - job_name: sniffer
+
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+
+    relabel_configs:
+      - source_labels: ['__meta_docker_container_label_logging']
+        regex: sniffer
+        action: keep
+
+    pipeline_stages:
+      - docker: {}

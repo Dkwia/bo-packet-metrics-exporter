@@ -1,8 +1,28 @@
 services:
   sniffer:
+    labels:
+      - logging=sniffer
     build: .
     user: 0:0
     network_mode: host
     cap_add:
       - NET_RAW
       - NET_ADMIN
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+  loki:
+    image: grafana/loki:latest
+    user: 0:0
+    command: -config.file=/etc/loki/local-config.yaml
+    ports:
+      - "3100:3100"
+  promtail:
+    image: grafana/promtail:latest
+    volumes:
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./promtail.yaml:/etc/promtail/config.yaml
+    command: -config.file=/etc/promtail/config.yaml

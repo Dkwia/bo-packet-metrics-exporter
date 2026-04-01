@@ -32,6 +32,34 @@ std::string my_ip = "192.168.0.138";
 
 volatile bool running = true;
 
+std::mutex log_mutex;
+
+void log_packet(const std::string& proto,
+                const std::string& dir,
+                const std::string& src_ip,
+                const std::string& dst_ip,
+                int src_port = -1,
+                int dst_port = -1) {
+
+    std::lock_guard<std::mutex> lock(log_mutex);
+
+    if (src_port != -1 && dst_port != -1) {
+        printf("[%s][%s] %-15s:%-5d -> %-15s:%-5d\n",
+               proto.c_str(),
+               dir.c_str(),
+               src_ip.c_str(), src_port,
+               dst_ip.c_str(), dst_port);
+    } else {
+        printf("[%s][%s] %-15s -> %-15s\n",
+               proto.c_str(),
+               dir.c_str(),
+               src_ip.c_str(),
+               dst_ip.c_str());
+    }
+
+    fflush(stdout);
+}
+
 void rate_thread() {
     long long last_packets = 0;
     long long last_bytes = 0;
@@ -59,6 +87,8 @@ void process_packet(char* buffer, int size) {
     std::string src_ip = inet_ntoa(*(struct in_addr*)&ip->saddr);
     std::string dst_ip = inet_ntoa(*(struct in_addr*)&ip->daddr);
 
+    std::string dir = (src_ip == my_ip) ? "OUT" : "IN ";
+
     total_packets++;
     total_bytes += size;
 
@@ -76,35 +106,44 @@ void process_packet(char* buffer, int size) {
         tcp_count++;
 
         struct tcphdr *tcp = (struct tcphdr*)(buffer + sizeof(struct ethhdr) + ip->ihl * 4);
-        int port = ntohs(tcp->dest);
+
+        int src_port = ntohs(tcp->source);
+        int dst_port = ntohs(tcp->dest);
 
         {
             std::lock_guard<std::mutex> lock(stats_mutex);
-            port_stats[port]++;
+            port_stats[dst_port]++;
         }
 
-        if (port == 80 || port == 443)
+        if (dst_port == 80 || dst_port == 443)
             http_count++;
+
+        log_packet("TCP", dir, src_ip, dst_ip, src_port, dst_port);
 
     } else if (ip->protocol == IPPROTO_UDP) {
         udp_count++;
 
         struct udphdr *udp = (struct udphdr*)(buffer + sizeof(struct ethhdr) + ip->ihl * 4);
-        int port = ntohs(udp->dest);
+
+        int src_port = ntohs(udp->source);
+        int dst_port = ntohs(udp->dest);
 
         {
             std::lock_guard<std::mutex> lock(stats_mutex);
-            port_stats[port]++;
+            port_stats[dst_port]++;
         }
 
-        if (port == 53)
+        if (dst_port == 53)
             dns_count++;
+
+        log_packet("UDP", dir, src_ip, dst_ip, src_port, dst_port);
 
     } else if (ip->protocol == IPPROTO_ICMP) {
         icmp_count++;
+
+        log_packet("ICMP", dir, src_ip, dst_ip);
     }
 }
-
 std::vector<std::pair<std::string,int>> top_talkers(int n) {
     std::vector<std::pair<std::string,int>> vec;
 
